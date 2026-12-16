@@ -1,0 +1,309 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -------------------- ENUMS --------------------
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum UnitOfMeasure {
+  PIECE
+  BOX
+  PACK
+  KG
+  G
+  TON
+  LITRE
+  ML
+  METRE
+  CM
+  OTHER
+}
+
+enum PurchaseStatus {
+  DRAFT
+  RECEIVED
+  CANCELLED
+}
+
+enum SaleStatus {
+  DRAFT
+  COMPLETED
+  VOIDED
+}
+
+enum StockMovementType {
+  PURCHASE_RECEIPT
+  SALE_COMPLETION
+  SALE_VOID
+  PURCHASE_REVERSAL
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  CUSTOMER_RETURN
+  SUPPLIER_RETURN
+}
+
+// -------------------- USERS --------------------
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  firstName    String
+  lastName     String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(STAFF)
+  isActive     Boolean  @default(true)
+
+  purchases      Purchase[]      @relation("PurchaseCreatedBy")
+  sales          Sale[]          @relation("SaleCreatedBy")
+  stockMovements StockMovement[] @relation("StockMovementCreatedBy")
+  auditLogs      AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@index([isActive])
+}
+
+// -------------------- CATEGORIES --------------------
+
+model Category {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+}
+
+// -------------------- PRODUCTS --------------------
+
+model Product {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String
+  sku         String  @unique
+  description String?
+  barcode     String? @unique
+
+  categoryId String   @db.Uuid
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  unitOfMeasure UnitOfMeasure @default(PIECE)
+
+  costPrice    Decimal @default(0) @db.Decimal(14, 2)
+  sellingPrice Decimal @db.Decimal(14, 2)
+
+  stockQuantity Decimal @default(0) @db.Decimal(18, 3)
+  minStockLevel Decimal @default(0) @db.Decimal(18, 3)
+
+  isActive Boolean @default(true)
+
+  purchaseItems  PurchaseItem[]
+  saleItems      SaleItem[]
+  stockMovements StockMovement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([name])
+  @@index([isActive])
+}
+
+// -------------------- SUPPLIERS --------------------
+
+model Supplier {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  taxNumber   String?
+  isActive    Boolean @default(true)
+
+  purchases Purchase[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([isActive])
+}
+
+// -------------------- PURCHASES --------------------
+
+model Purchase {
+  id          String   @id @default(uuid()) @db.Uuid
+  referenceNo String   @unique
+  supplierId  String   @db.Uuid
+  supplier    Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+
+  createdById String @db.Uuid
+  createdBy   User   @relation("PurchaseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  status      PurchaseStatus @default(DRAFT)
+  currency    String         @default("TZS")
+  totalAmount Decimal        @default(0) @db.Decimal(14, 2)
+  notes       String?
+  receivedAt  DateTime?
+  cancelledAt DateTime?
+
+  items          PurchaseItem[]
+  stockMovements StockMovement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([supplierId])
+  @@index([createdById])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// -------------------- PURCHASE ITEMS --------------------
+
+model PurchaseItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  purchaseId String   @db.Uuid
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  productId String  @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  quantity  Decimal @db.Decimal(18, 3)
+  unitCost  Decimal @db.Decimal(14, 2)
+  lineTotal Decimal @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+// -------------------- SALES --------------------
+
+model Sale {
+  id        String @id @default(uuid()) @db.Uuid
+  receiptNo String @unique
+
+  createdById String @db.Uuid
+  createdBy   User   @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  status      SaleStatus @default(DRAFT)
+  currency    String     @default("TZS")
+  totalAmount Decimal    @default(0) @db.Decimal(14, 2)
+
+  notes       String?
+  completedAt DateTime?
+  voidedAt    DateTime?
+  voidReason  String?
+
+  items          SaleItem[]
+  stockMovements StockMovement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdById])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// -------------------- SALE ITEMS --------------------
+
+model SaleItem {
+  id     String @id @default(uuid()) @db.Uuid
+  saleId String @db.Uuid
+  sale   Sale   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  productId String  @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  quantity  Decimal @db.Decimal(18, 3)
+  unitPrice Decimal @db.Decimal(14, 2)
+  lineTotal Decimal @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+// -------------------- STOCK MOVEMENTS --------------------
+
+model StockMovement {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  type StockMovementType
+
+  // Quantity is always positive.
+  // The movement type determines whether stock increases or decreases.
+  quantity      Decimal @db.Decimal(18, 3)
+  balanceBefore Decimal @db.Decimal(18, 3)
+  balanceAfter  Decimal @db.Decimal(18, 3)
+
+  purchaseId String?   @db.Uuid
+  purchase   Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+
+  saleId String? @db.Uuid
+  sale   Sale?   @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  createdById String? @db.Uuid
+  createdBy   User?   @relation("StockMovementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  reference String?
+  notes     String?
+
+  createdAt DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@index([type])
+  @@index([purchaseId])
+  @@index([saleId])
+  @@index([createdById])
+}
+
+// -------------------- AUDIT LOGS --------------------
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String? @db.Uuid
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  action      String
+  entity      String
+  entityId    String?
+  description String?
+  metadata    Json?   @db.JsonB
+
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([action])
+  @@index([createdAt])
+}
