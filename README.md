@@ -136,4 +136,22 @@ Frontend & MERN Stack Developer
 ⭐ If you find this project useful, feel free to give it a star!
 
 
+---
+
+## Technical Documentation
+
+The technical documentation is maintained in the [`docs/`](docs/README.md) directory.
+
+It covers:
+
+- System architecture
+- Database design
+- API specifications
+- Security guidelines
+- Deployment procedures
+- Architecture decisions
+
+Start with the [Documentation Index](docs/README.md).
+
+
 
