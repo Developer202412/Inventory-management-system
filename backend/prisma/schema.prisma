@@ -67,6 +67,7 @@ model User {
   sales          Sale[]          @relation("SaleCreatedBy")
   stockMovements StockMovement[] @relation("StockMovementCreatedBy")
   auditLogs      AuditLog[]
+  authSessions   AuthSession[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -306,4 +307,35 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([action])
   @@index([createdAt])
+}
+
+model AuthSession {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // SHA-256 hash of the refresh token, never the raw token.
+  tokenHash String @unique
+
+  // Shared by all rotated tokens in one login session.
+  familyId String @db.Uuid
+
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+
+  // Links an old session to its replacement.
+  replacedById String?      @unique @db.Uuid
+  replacedBy   AuthSession? @relation("SessionRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces     AuthSession? @relation("SessionRotation")
+
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@index([revokedAt])
 }
